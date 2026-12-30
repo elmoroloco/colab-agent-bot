@@ -473,70 +473,59 @@
       }
     }
 
-    async function browserGoto() {
-      const url = document.getElementById('url-input').value.trim();
-      if (!url) return;
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'goto', url})
-      });
+    function wsSendBrowser(payload) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({type: 'browser', ...payload}));
+      } else {
+        fetch('/api/browser', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+      }
     }
 
-    async function browserClick(ev) {
+    function browserGoto() {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+      wsSendBrowser({action: 'goto', url});
+    }
+
+    function browserClick(ev) {
       const img = document.getElementById('browser-img');
       const rect = img.getBoundingClientRect();
       const x = ((ev.clientX - rect.left) / rect.width) * 1280;
       const y = ((ev.clientY - rect.top) / rect.height) * 720;
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'click', x, y})
-      });
+      wsSendBrowser({action: 'click', x, y});
     }
 
-    async function browserType(press_enter) {
+    document.getElementById('browser-img').addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      wsSendBrowser({action: 'scroll', delta_y: Math.round(ev.deltaY)});
+    }, {passive: false});
+
+    function browserType(press_enter) {
       const inp = document.getElementById('type-input');
       const text = inp.value;
       if (!text) return;
       inp.value = '';
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'type', text, press_enter})
-      });
+      wsSendBrowser({action: 'type', text, press_enter});
     }
 
-    async function browserScroll(delta_y) {
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'scroll', delta_y})
-      });
+    function browserScroll(delta_y) {
+      wsSendBrowser({action: 'scroll', delta_y});
     }
 
-    async function browserRefresh() {
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'screenshot'})
-      });
+    function browserRefresh() {
+      wsSendBrowser({action: 'screenshot'});
     }
 
-    async function browserSimple(action) {
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action})
-      });
+    function browserSimple(action) {
+      wsSendBrowser({action});
     }
 
-    async function browserKey(key) {
-      await fetch('/api/browser', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({action: 'key', key})
-      });
+    function browserKey(key) {
+      wsSendBrowser({action: 'key', key});
     }
   </script>
 </body>

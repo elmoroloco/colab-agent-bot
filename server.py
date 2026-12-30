@@ -64,23 +64,12 @@ if os.environ.get("OPENROUTER_API_KEY"):
     )
 
 
-async def _browser_stream_loop():
-    while True:
-        await asyncio.sleep(0.7)
-        if clients and browser._page is not None:
-            try:
-                await browser.screenshot()
-            except Exception:
-                pass
-
-
 @app.on_event("startup")
 async def _startup():
     try:
         await browser.start()
     except Exception as exc:
         await on_console_log("system", f"[browser startup warning] {exc}\n")
-    asyncio.create_task(_browser_stream_loop())
 
 
 @app.on_event("shutdown")
@@ -98,7 +87,11 @@ async def ws_endpoint(ws: WebSocket):
     await ws.accept()
     clients.add(ws)
     try:
-        # Send initial state snapshot
+        if not browser.last_frame_b64:
+            try:
+                await browser.start()
+            except Exception as exc:
+                await on_console_log("system", f"[browser init] {exc}\n")
         await ws.send_text(
             json.dumps(
                 {
@@ -117,7 +110,29 @@ async def ws_endpoint(ws: WebSocket):
             )
         )
         while True:
-            await ws.receive_text()
+            raw = await ws.receive_text()
+            try:
+                msg = json.loads(raw)
+                if msg.get("type") == "browser":
+                    act = msg.get("action")
+                    if act == "click":
+                        asyncio.create_task(browser.click(float(msg["x"]), float(msg["y"])))
+                    elif act == "scroll":
+                        asyncio.create_task(browser.scroll(int(msg.get("delta_y", 400))))
+                    elif act == "type":
+                        asyncio.create_task(browser.type_text(msg.get("text", ""), bool(msg.get("press_enter", False))))
+                    elif act == "key":
+                        asyncio.create_task(browser.press_key(msg.get("key", "")))
+                    elif act == "goto":
+                        asyncio.create_task(browser.goto(msg.get("url", "")))
+                    elif act == "back":
+                        asyncio.create_task(browser.go_back())
+                    elif act == "forward":
+                        asyncio.create_task(browser.go_forward())
+                    elif act == "screenshot":
+                        asyncio.create_task(browser.screenshot())
+            except Exception:
+                pass
     except WebSocketDisconnect:
         clients.discard(ws)
 
