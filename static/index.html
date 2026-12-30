@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Colab Visual Agent Bot (Codex CLI + OpenRouter DeepSeek)</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel2: #161f33;
+      --border: #243047;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #f59e0b;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      color: var(--accent);
+      margin-right: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    input, select, button {
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.15s;
+    }
+    button:hover { border-color: var(--accent); }
+    .btn-primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-warn { background: #b45309; border-color: #b45309; color: #fff; }
+    .btn-danger { background: #b91c1c; border-color: #b91c1c; color: #fff; padding: 3px 8px; font-size: 11px; }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 10px;
+      padding: 10px;
+      min-height: 0;
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 8px 12px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #chat-box {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg {
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user { background: #1e3a5f; align-self: flex-end; max-width: 90%; }
+    .msg.assistant { background: #182234; align-self: flex-start; max-width: 95%; border: 1px solid var(--border); }
+    .msg.tool { background: #111b2e; color: #7dd3fc; font-family: monospace; font-size: 11.5px; border-left: 3px solid var(--accent); }
+
+    .input-row {
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+      border-top: 1px solid var(--border);
+      background: var(--panel2);
+    }
+    .input-row input { flex: 1; }
+
+    /* Subagents */
+    #subagents-list {
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sub-card {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-size: 12px;
+    }
+    .sub-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge.running { background: #1d4ed8; color: #dbeafe; }
+    .badge.done { background: #15803d; color: #dcfce7; }
+    .badge.error { background: #b91c1c; color: #fee2e2; }
+    .badge.stopped { background: #475569; color: #f1f5f9; }
+
+    /* Visual Browser */
+    .browser-bar {
+      display: flex;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--panel2);
+      border-bottom: 1px solid var(--border);
+    }
+    .browser-bar input { flex: 1; }
+    .browser-stage {
+      flex: 1;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      min-height: 260px;
+    }
+    #browser-img {
+      max-width: 100%;
+      max-height: 100%;
+      cursor: crosshair;
+      user-select: none;
+    }
+
+    /* Console */
+    #console-out {
+      flex: 1;
+      background: #05070d;
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 10px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 160px;
+    }
+    .src-tag { color: var(--accent2); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot" id="ws-dot"></span>
+      <span>Colab Visual Agent Bot</span>
+    </div>
+    <input id="api-key" type="password" placeholder="OpenRouter API Key (sk-or-...)" style="width:240px" />
+    <select id="model-select">
+      <option value="deepseek/deepseek-chat">deepseek/deepseek-chat</option>
+      <option value="deepseek/deepseek-r1">deepseek/deepseek-r1</option>
+      <option value="deepseek/deepseek-chat-v3-0324">deepseek/deepseek-chat-v3-0324</option>
+      <option value="deepseek/deepseek-r1:free">deepseek/deepseek-r1:free</option>
+    </select>
+    <button class="btn-primary" onclick="saveConfig()">Guardar Config</button>
+  </header>
+
+  <main>
+    <!-- LEFT COLUMN: Main Bot Chat + Subagents -->
+    <div class="col">
+      <div class="card" style="flex:1.4">
+        <div class="card-header">
+          <span>Agente Principal (OpenRouter + Codex CLI)</span>
+          <span id="cfg-status" style="color:var(--accent2)">Sin API Key</span>
+        </div>
+        <div id="chat-box"></div>
+        <div class="input-row">
+          <input id="chat-input" placeholder="Pide algo al bot (navegador, consola, Codex CLI, subagentes)..." onkeydown="if(event.key==='Enter') sendChat()" />
+          <button class="btn-primary" onclick="sendChat()">Enviar</button>
+        </div>
+      </div>
+
+      <div class="card" style="flex:0.9">
+        <div class="card-header">
+          <span>Subagentes Paralelos</span>
+          <button class="btn-warn" style="padding:3px 8px;font-size:11px" onclick="promptSubagent()">+ Nuevo Subagente</button>
+        </div>
+        <div id="subagents-list">
+          <div style="color:var(--muted);font-size:12px">Ningún subagente activo todavía.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Live Browser + Live Console/Codex -->
+    <div class="col">
+      <div class="card" style="flex:1.35">
+        <div class="card-header">
+          <span>Navegador Visual en Vivo (Haz clic en la pantalla para interactuar)</span>
+          <span id="browser-title" style="color:var(--accent);font-weight:500;text-transform:none">Idle</span>
+        </div>
+        <div class="browser-bar">
+          <input id="url-input" placeholder="https://..." onkeydown="if(event.key==='Enter') browserGoto()" />
+          <button onclick="browserGoto()">Ir</button>
+          <button onclick="browserScroll(-500)">↑</button>
+          <button onclick="browserScroll(500)">↓</button>
+          <button onclick="browserRefresh()">↻</button>
+          <input id="type-input" placeholder="Escribir en el navegador..." style="max-width:200px" onkeydown="if(event.key==='Enter') browserType(true)" />
+          <button onclick="browserType(true)">Enviar</button>
+        </div>
+        <div class="browser-stage">
+          <img id="browser-img" alt="Browser live view" onclick="browserClick(event)" />
+        </div>
+      </div>
+
+      <div class="card" style="flex:0.85">
+        <div class="card-header">
+          <span>Consola Real de Colab &amp; Codex CLI</span>
+        </div>
+        <div id="console-out"></div>
+        <div class="input-row">
+          <select id="console-mode">
+            <option value="shell">Bash</option>
+            <option value="codex">Codex CLI</option>
+          </select>
+          <input id="console-input" placeholder="Comando bash o prompt para Codex CLI..." onkeydown="if(event.key==='Enter') sendConsole()" />
+          <button class="btn-primary" onclick="sendConsole()">Ejecutar</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const subagentsMap = {};
+
+    ws.onopen = () => { document.getElementById('ws-dot').style.background = '#22c55e'; };
+    ws.onclose = () => { document.getElementById('ws-dot').style.background = '#ef4444'; };
+
+    ws.onmessage = (ev) => {
+      const data = JSON.parse(ev.data);
+      if (data.type === 'init') {
+        document.getElementById('model-select').value = data.model || 'deepseek/deepseek-chat';
+        updateCfgBadge(data.has_api_key, data.model);
+        if (data.browser && data.browser.frame) {
+          setFrame(data.browser.frame, data.browser.url, data.browser.title);
+        }
+        (data.subagents || []).forEach(s => { subagentsMap[s.id] = s; });
+        renderSubagents();
+        (data.console || []).forEach(c => appendConsole(c.source, c.text));
+      } else if (data.type === 'browser_frame') {
+        setFrame(data.frame, data.url, data.title);
+      } else if (data.type === 'console_log') {
+        appendConsole(data.source, data.text);
+      } else if (data.type === 'chat') {
+        appendChat(data.role, data.content);
+      } else if (data.type === 'tool_call') {
+        appendChat('tool', `[${data.agent}] -> ${data.tool}(${JSON.stringify(data.args)})`);
+      } else if (data.type === 'subagent_update') {
+        subagentsMap[data.subagent.id] = data.subagent;
+        renderSubagents();
+      }
+    };
+
+    function updateCfgBadge(hasKey, model) {
+      const el = document.getElementById('cfg-status');
+      el.textContent = hasKey ? `Listo (${model})` : 'Sin API Key';
+      el.style.color = hasKey ? '#22c55e' : '#f59e0b';
+    }
+
+    function setFrame(b64, url, title) {
+      document.getElementById('browser-img').src = 'data:image/jpeg;base64,' + b64;
+      document.getElementById('url-input').value = url || '';
+      document.getElementById('browser-title').textContent = title || url || '';
+    }
+
+    function appendChat(role, text) {
+      const box = document.getElementById('chat-box');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendConsole(source, text) {
+      const el = document.getElementById('console-out');
+      const span = document.createElement('span');
+      span.innerHTML = `<span class="src-tag">[${source}]</span> `;
+      const txt = document.createTextNode(text);
+      el.appendChild(span);
+      el.appendChild(txt);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderSubagents() {
+      const list = document.getElementById('subagents-list');
+      const items = Object.values(subagentsMap);
+      if (!items.length) {
+        list.innerHTML = '<div style="color:var(--muted);font-size:12px">Ningún subagente activo todavía.</div>';
+        return;
+      }
+      list.innerHTML = '';
+      items.reverse().forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'sub-card';
+        const lastStep = s.steps && s.steps.length ? s.steps[s.steps.length - 1] : '';
+        div.innerHTML = `
+          <div class="sub-top">
+            <strong>${s.name} <span style="color:var(--muted);font-weight:400">(${s.role})</span></strong>
+            <div>
+              <span class="badge ${s.status}">${s.status}</span>
+              ${s.status === 'running' ? `<button class="btn-danger" onclick="stopSubagent('${s.id}')">Parar</button>` : ''}
+            </div>
+          </div>
+          <div style="color:var(--muted);margin-bottom:3px">${s.task}</div>
+          ${lastStep ? `<div style="font-family:monospace;color:#7dd3fc;font-size:11px">↳ ${lastStep}</div>` : ''}
+          ${s.result ? `<div style="margin-top:4px;color:#e2e8f0;white-space:pre-wrap">${s.result.slice(0, 300)}</div>` : ''}
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    async function saveConfig() {
+      const api_key = document.getElementById('api-key').value.trim();
+      const model = document.getElementById('model-select').value;
+      const r = await fetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({api_key, model})
+      });
+      const d = await r.json();
+      updateCfgBadge(d.has_api_key, d.model);
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById('chat-input');
+      const message = inp.value.trim();
+      if (!message) return;
+      inp.value = '';
+      const r = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({message})
+      });
+      if (!r.ok) {
+        const err = await r.json();
+        alert(err.detail || 'Error');
+      }
+    }
+
+    async function promptSubagent() {
+      const name = prompt('Nombre del subagente (ej. scraper-1):', 'worker-1');
+      if (!name) return;
+      const role = prompt('Rol (ej. Browser Researcher / Codex Coder):', 'Autonomous Worker');
+      if (!role) return;
+      const task = prompt('Tarea para el subagente:');
+      if (!task) return;
+      const r = await fetch('/api/subagents', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, role, task})
+      });
+      if (!r.ok) {
+        const err = await r.json();
+        alert(err.detail || 'Error');
+      }
+    }
+
+    async function stopSubagent(sid) {
+      await fetch(`/api/subagents/${sid}/stop`, {method: 'POST'});
+    }
+
+    async function sendConsole() {
+      const inp = document.getElementById('console-input');
+      const mode = document.getElementById('console-mode').value;
+      const command = inp.value.trim();
+      if (!command) return;
+      inp.value = '';
+      const r = await fetch('/api/console', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({command, mode})
+      });
+      if (!r.ok) {
+        const err = await r.json();
+        alert(err.detail || 'Error');
+      }
+    }
+
+    async function browserGoto() {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) return;
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'goto', url})
+      });
+    }
+
+    async function browserClick(ev) {
+      const img = document.getElementById('browser-img');
+      const rect = img.getBoundingClientRect();
+      const x = ((ev.clientX - rect.left) / rect.width) * 1280;
+      const y = ((ev.clientY - rect.top) / rect.height) * 720;
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'click', x, y})
+      });
+    }
+
+    async function browserType(press_enter) {
+      const inp = document.getElementById('type-input');
+      const text = inp.value;
+      if (!text) return;
+      inp.value = '';
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'type', text, press_enter})
+      });
+    }
+
+    async function browserScroll(delta_y) {
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'scroll', delta_y})
+      });
+    }
+
+    async function browserRefresh() {
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'screenshot'})
+      });
+    }
+  </script>
+</body>
+</html>
