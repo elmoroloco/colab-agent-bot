@@ -210,6 +210,15 @@
       min-height: 160px;
     }
     .src-tag { color: var(--accent2); font-weight: 700; }
+
+    @media (max-width: 900px) {
+      body { height: auto; min-height: 100vh; overflow-y: auto; }
+      main { grid-template-columns: 1fr; overflow: visible; }
+      .card { min-height: 360px; }
+      .browser-stage { min-height: 260px; }
+      .browser-bar { flex-wrap: wrap; }
+      #api-key { width: 100% !important; }
+    }
   </style>
 </head>
 <body>
@@ -218,13 +227,17 @@
       <span class="dot" id="ws-dot"></span>
       <span>Colab Visual Agent Bot</span>
     </div>
-    <input id="api-key" type="password" placeholder="OpenRouter API Key (sk-or-...)" style="width:240px" />
-    <select id="model-select">
-      <option value="deepseek/deepseek-chat">deepseek/deepseek-chat</option>
-      <option value="deepseek/deepseek-r1">deepseek/deepseek-r1</option>
-      <option value="deepseek/deepseek-chat-v3-0324">deepseek/deepseek-chat-v3-0324</option>
-      <option value="deepseek/deepseek-r1:free">deepseek/deepseek-r1:free</option>
-    </select>
+    <input id="api-key" type="password" placeholder="OpenRouter API Key (sk-or-...)" style="width:220px" />
+    <input id="model-select" list="model-options" value="deepseek/deepseek-chat" placeholder="Modelo OpenRouter" style="width:220px" />
+    <datalist id="model-options">
+      <option value="deepseek/deepseek-chat"></option>
+      <option value="deepseek/deepseek-r1"></option>
+      <option value="deepseek/deepseek-chat-v3-0324"></option>
+      <option value="moonshotai/kimi-3.2-flash"></option>
+      <option value="moonshotai/kimi-k2"></option>
+      <option value="moonshotai/kimi-k2:free"></option>
+      <option value="openrouter/free"></option>
+    </datalist>
     <button class="btn-primary" onclick="saveConfig()">Guardar Config</button>
   </header>
 
@@ -258,17 +271,23 @@
     <div class="col">
       <div class="card" style="flex:1.35">
         <div class="card-header">
-          <span>Navegador Visual en Vivo (Haz clic en la pantalla para interactuar)</span>
+          <span>Navegador Visual en Vivo (Toca/clic en la pantalla para controlar)</span>
           <span id="browser-title" style="color:var(--accent);font-weight:500;text-transform:none">Idle</span>
         </div>
         <div class="browser-bar">
-          <input id="url-input" placeholder="https://..." onkeydown="if(event.key==='Enter') browserGoto()" />
-          <button onclick="browserGoto()">Ir</button>
+          <button onclick="browserSimple('back')" title="Atrás">←</button>
+          <button onclick="browserSimple('forward')" title="Adelante">→</button>
+          <button onclick="browserRefresh()" title="Refrescar">↻</button>
+          <input id="url-input" placeholder="https://google.com" onkeydown="if(event.key==='Enter') browserGoto()" />
+          <button class="btn-primary" onclick="browserGoto()">Ir</button>
+        </div>
+        <div class="browser-bar">
+          <input id="type-input" placeholder="Escribir texto en el elemento seleccionado..." onkeydown="if(event.key==='Enter') browserType(true)" />
+          <button onclick="browserType(false)">Escribir</button>
+          <button onclick="browserType(true)">Escribir+Enter</button>
+          <button onclick="browserKey('Backspace')" title="Borrar">⌫</button>
           <button onclick="browserScroll(-500)">↑</button>
           <button onclick="browserScroll(500)">↓</button>
-          <button onclick="browserRefresh()">↻</button>
-          <input id="type-input" placeholder="Escribir en el navegador..." style="max-width:200px" onkeydown="if(event.key==='Enter') browserType(true)" />
-          <button onclick="browserType(true)">Enviar</button>
         </div>
         <div class="browser-stage">
           <img id="browser-img" alt="Browser live view" onclick="browserClick(event)" />
@@ -333,7 +352,10 @@
 
     function setFrame(b64, url, title) {
       document.getElementById('browser-img').src = 'data:image/jpeg;base64,' + b64;
-      document.getElementById('url-input').value = url || '';
+      const urlInp = document.getElementById('url-input');
+      if (document.activeElement !== urlInp) {
+        urlInp.value = url || '';
+      }
       document.getElementById('browser-title').textContent = title || url || '';
     }
 
@@ -498,6 +520,22 @@
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({action: 'screenshot'})
+      });
+    }
+
+    async function browserSimple(action) {
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action})
+      });
+    }
+
+    async function browserKey(key) {
+      await fetch('/api/browser', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: 'key', key})
       });
     }
   </script>

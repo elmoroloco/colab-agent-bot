@@ -24,10 +24,13 @@ if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
   export OPENROUTER_API_KEY
 fi
 
-# 1. Clone repo if REPO_URL is set and we're not already inside the app dir
+# 1. Clone or update repo
 if [[ -n "$REPO_URL" && ! -f "$APP_DIR/server.py" ]]; then
   echo "[1/5] Clonando repositorio en $APP_DIR ..."
   git clone --depth 1 "$REPO_URL" "$APP_DIR"
+elif [[ -d "$APP_DIR/.git" ]]; then
+  echo "[1/5] Actualizando repositorio en $APP_DIR ..."
+  git -C "$APP_DIR" pull --ff-only >/dev/null 2>&1 || true
 elif [[ -f "./server.py" ]]; then
   APP_DIR="$(pwd)"
 fi

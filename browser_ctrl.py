@@ -138,9 +138,25 @@ class BrowserController:
         await self._ensure_started()
         async with self._lock:
             await self._page.mouse.wheel(0, delta_y)
-            await asyncio.sleep(0.3)
+            await asyncio.sleep(0.25)
             await self._capture_locked()
             return {"ok": True, "url": self.last_url}
+
+    async def go_back(self) -> Dict[str, Any]:
+        await self._ensure_started()
+        async with self._lock:
+            await self._page.go_back(wait_until="domcontentloaded", timeout=15000)
+            await asyncio.sleep(0.3)
+            await self._capture_locked()
+            return {"ok": True, "url": self.last_url, "title": self.last_title}
+
+    async def go_forward(self) -> Dict[str, Any]:
+        await self._ensure_started()
+        async with self._lock:
+            await self._page.go_forward(wait_until="domcontentloaded", timeout=15000)
+            await asyncio.sleep(0.3)
+            await self._capture_locked()
+            return {"ok": True, "url": self.last_url, "title": self.last_title}
 
     async def get_dom_summary(self) -> Dict[str, Any]:
         await self._ensure_started()

@@ -326,41 +326,46 @@ class AgentOrchestrator:
             )
         self.chat_history.append({"role": "user", "content": user_prompt})
 
-        for _ in range(12):
-            resp = await client.chat.completions.create(
-                model=self.model,
-                messages=self.chat_history,
-                tools=TOOLS_SCHEMA,
-                tool_choice="auto",
-            )
-            msg = resp.choices[0].message
-            if msg.tool_calls:
-                self.chat_history.append(msg.model_dump())
-                for tc in msg.tool_calls:
-                    fn = tc.function.name
-                    fargs = json.loads(tc.function.arguments or "{}")
-                    await self._emit(
-                        {
-                            "type": "tool_call",
-                            "agent": "main",
-                            "tool": fn,
-                            "args": fargs,
-                        }
-                    )
-                    out = await self._exec_tool(fn, fargs, source="main")
-                    self.chat_history.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": tc.id,
-                            "content": out[:8000],
-                        }
-                    )
-            else:
-                text = msg.content or ""
-                self.chat_history.append({"role": "assistant", "content": text})
-                await self._emit({"type": "chat", "role": "assistant", "content": text})
-                return text
+        try:
+            for _ in range(12):
+                resp = await client.chat.completions.create(
+                    model=self.model,
+                    messages=self.chat_history,
+                    tools=TOOLS_SCHEMA,
+                    tool_choice="auto",
+                )
+                msg = resp.choices[0].message
+                if msg.tool_calls:
+                    self.chat_history.append(msg.model_dump())
+                    for tc in msg.tool_calls:
+                        fn = tc.function.name
+                        fargs = json.loads(tc.function.arguments or "{}")
+                        await self._emit(
+                            {
+                                "type": "tool_call",
+                                "agent": "main",
+                                "tool": fn,
+                                "args": fargs,
+                            }
+                        )
+                        out = await self._exec_tool(fn, fargs, source="main")
+                        self.chat_history.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc.id,
+                                "content": out[:8000],
+                            }
+                        )
+                else:
+                    text = msg.content or ""
+                    self.chat_history.append({"role": "assistant", "content": text})
+                    await self._emit({"type": "chat", "role": "assistant", "content": text})
+                    return text
 
-        fallback = "Reached maximum reasoning steps for this turn."
-        await self._emit({"type": "chat", "role": "assistant", "content": fallback})
-        return fallback
+            fallback = "Reached maximum reasoning steps for this turn."
+            await self._emit({"type": "chat", "role": "assistant", "content": fallback})
+            return fallback
+        except Exception as exc:
+            err_msg = f"Error de OpenRouter ({self.model}): {exc}\nPrueba otro modelo (ej: deepseek/deepseek-chat o openrouter/free)."
+            await self._emit({"type": "chat", "role": "assistant", "content": err_msg})
+            return err_msg

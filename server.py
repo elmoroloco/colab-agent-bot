@@ -64,12 +64,23 @@ if os.environ.get("OPENROUTER_API_KEY"):
     )
 
 
+async def _browser_stream_loop():
+    while True:
+        await asyncio.sleep(0.7)
+        if clients and browser._page is not None:
+            try:
+                await browser.screenshot()
+            except Exception:
+                pass
+
+
 @app.on_event("startup")
 async def _startup():
     try:
         await browser.start()
     except Exception as exc:
         await on_console_log("system", f"[browser startup warning] {exc}\n")
+    asyncio.create_task(_browser_stream_loop())
 
 
 @app.on_event("shutdown")
@@ -178,20 +189,32 @@ class BrowserActionReq(BaseModel):
     x: float = 0
     y: float = 0
     text: str = ""
+    key: str = ""
     press_enter: bool = False
     delta_y: int = 500
 
 
 @app.post("/api/browser")
 async def browser_action(req: BrowserActionReq):
-    if req.action == "goto":
-        return await browser.goto(req.url)
-    if req.action == "click":
-        return await browser.click(req.x, req.y)
-    if req.action == "type":
-        return await browser.type_text(req.text, req.press_enter)
-    if req.action == "scroll":
-        return await browser.scroll(req.delta_y)
-    if req.action == "screenshot":
-        return await browser.screenshot()
-    raise HTTPException(status_code=400, detail=f"Unknown browser action: {req.action}")
+    try:
+        if req.action == "goto":
+            return await browser.goto(req.url)
+        if req.action == "click":
+            return await browser.click(req.x, req.y)
+        if req.action == "type":
+            return await browser.type_text(req.text, req.press_enter)
+        if req.action == "key":
+            return await browser.press_key(req.key)
+        if req.action == "scroll":
+            return await browser.scroll(req.delta_y)
+        if req.action == "back":
+            return await browser.go_back()
+        if req.action == "forward":
+            return await browser.go_forward()
+        if req.action == "screenshot":
+            return await browser.screenshot()
+        raise HTTPException(status_code=400, detail=f"Unknown browser action: {req.action}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
