@@ -50,14 +50,15 @@ pip install -q -r requirements.txt
 playwright install chromium >/dev/null 2>&1
 playwright install-deps chromium >/dev/null 2>&1 || true
 
-# 4. Install cloudflared for public HTTPS link without account
-echo "[4/5] Instalando cloudflared..."
-if ! command -v cloudflared >/dev/null 2>&1; then
+# 4. Prepare tunnel (localhost.run by default to avoid trycloudflare NXDOMAIN/ISP blocks; set TUNNEL=cloudflared to use cloudflared)
+TUNNEL="${TUNNEL:-localhostrun}"
+echo "[4/5] Preparando túnel público (${TUNNEL})..."
+if [[ "$TUNNEL" == "cloudflared" ]] && ! command -v cloudflared >/dev/null 2>&1; then
   curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
   chmod +x /usr/local/bin/cloudflared
 fi
 
-# 5. Start FastAPI server + Cloudflare Tunnel and KEEP CELL ALIVE
+# 5. Start FastAPI server + HTTPS Tunnel and KEEP CELL ALIVE
 echo "[5/5] Arrancando servidor en puerto $PORT y túnel público..."
 export BOT_WORKDIR="${BOT_WORKDIR:-/content}"
 export OPENROUTER_MODEL="$OPENROUTER_MODEL"
@@ -73,8 +74,16 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
-cloudflared tunnel --url "http://127.0.0.1:${PORT}" --no-autoupdate > /tmp/agent_bot_tunnel.log 2>&1 &
-TUNNEL_PID=$!
+rm -f /tmp/agent_bot_tunnel.log
+if [[ "$TUNNEL" == "cloudflared" ]]; then
+  cloudflared tunnel --url "http://127.0.0.1:${PORT}" --no-autoupdate > /tmp/agent_bot_tunnel.log 2>&1 &
+  TUNNEL_PID=$!
+  URL_REGEX='https://[a-zA-Z0-9.-]+\.trycloudflare\.com'
+else
+  ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -R "80:127.0.0.1:${PORT}" nokey@localhost.run > /tmp/agent_bot_tunnel.log 2>&1 &
+  TUNNEL_PID=$!
+  URL_REGEX='https://[a-zA-Z0-9.-]+\.lhr\.life'
+fi
 
 cleanup() {
   echo ""
@@ -85,18 +94,36 @@ trap cleanup EXIT INT TERM
 
 PUBLIC_URL=""
 for i in $(seq 1 30); do
-  PUBLIC_URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.trycloudflare\.com' /tmp/agent_bot_tunnel.log | head -n 1 || true)
+  PUBLIC_URL=$(grep -Eo "$URL_REGEX" /tmp/agent_bot_tunnel.log | head -n 1 || true)
   if [[ -n "$PUBLIC_URL" ]]; then
     break
   fi
   sleep 1
 done
 
+# Fallback to localtunnel if primary tunnel didn't return a URL
+if [[ -z "$PUBLIC_URL" ]]; then
+  echo "Túnel principal sin respuesta, usando localtunnel..."
+  kill "$TUNNEL_PID" 2>/dev/null || true
+  npx --yes localtunnel --port "$PORT" > /tmp/agent_bot_tunnel.log 2>&1 &
+  TUNNEL_PID=$!
+  for i in $(seq 1 20); do
+    PUBLIC_URL=$(grep -Eo 'https://[a-zA-Z0-9.-]+\.loca\.lt' /tmp/agent_bot_tunnel.log | head -n 1 || true)
+    if [[ -n "$PUBLIC_URL" ]]; then
+      break
+    fi
+    sleep 1
+  done
+fi
+
 echo ""
 echo "============================================================"
 echo "  BOT ACTIVO — ABRE ESTE LINK EN TU NAVEGADOR:"
 echo "  ${PUBLIC_URL:-http://127.0.0.1:${PORT}}"
 echo "============================================================"
+if [[ "$PUBLIC_URL" == *".loca.lt"* ]]; then
+  echo "  (Si localtunnel pide contraseña, usa esta IP: $(curl -s https://api.ipify.org))"
+fi
 echo "  La celda permanecerá abierta mientras el bot trabaja."
 echo "  Pulsa el botón Stop de Colab para detenerlo."
 echo "============================================================"
